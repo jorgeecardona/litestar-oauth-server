@@ -111,6 +111,54 @@ def test_missing_token_gets_401_with_resource_metadata(
     )
 
 
+def test_token_in_the_query_string_gets_400_invalid_request(
+    http: tuple[TestClient[Any], AuthorizationServer],
+) -> None:
+    # #10: OAuth 2.1 does not allow it; the answer says why, and never repeats the token.
+    client, server = http
+    token = get_token(client, server, ("things:read",))
+    response = client.get("/mcp", params={"access_token": token})
+    assert response.status_code == 400
+    challenge = response.headers["www-authenticate"]
+    assert 'error="invalid_request"' in challenge
+    assert "Authorization header" in challenge
+    assert "resource_metadata=" in challenge
+    assert token not in challenge and token not in response.text
+
+
+def test_an_empty_query_parameter_keeps_the_401(
+    http: tuple[TestClient[Any], AuthorizationServer],
+) -> None:
+    client, _ = http
+    assert client.get("/mcp", params={"access_token": ""}).status_code == 401
+
+
+def test_a_route_can_keep_the_401_for_its_own_access_token_parameter(config: OAuthConfig) -> None:
+    server = AuthorizationServer(config=config, stores=in_memory_stores())
+
+    guard = bearer_guard(server, RESOURCE, reject_query_token=False)
+
+    @get("/own", guards=[guard], sync_to_thread=False)
+    def own() -> str:
+        return "ok"
+
+    with TestClient(Litestar(route_handlers=[own])) as client:
+        response = client.get("/own", params={"access_token": "upstream"})
+    assert response.status_code == 401
+    assert "resource_metadata=" in response.headers["www-authenticate"]
+
+
+def test_a_query_parameter_beside_a_valid_header_is_ignored(
+    http: tuple[TestClient[Any], AuthorizationServer],
+) -> None:
+    client, server = http
+    token = get_token(client, server, ("things:read",))
+    response = client.get(
+        "/mcp", params={"access_token": "other"}, headers={"authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 200
+
+
 def test_bad_token_says_invalid_token(http: tuple[TestClient[Any], AuthorizationServer]) -> None:
     client, _ = http
     response = client.get("/mcp", headers={"authorization": "Bearer nope"})

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.15]
+
+### Changed
+
+- `bearer_guard` answers 400 `invalid_request`, with the reason, for a token sent in the
+  `access_token` query parameter with no `Authorization` header. Before, it answered 401
+  "bearer token required" (#10). A route that uses that query parameter for something else
+  passes `reject_query_token=False`.
+
 ## [0.0.13]
 
 ### Fixed

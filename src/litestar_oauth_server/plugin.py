@@ -404,12 +404,22 @@ class LitestarOAuth(InitPluginProtocol):
         return app_config
 
 
-def bearer_guard(server: AuthorizationServer, resource: str, *, scope: str = "") -> BearerGuard:
+def bearer_guard(
+    server: AuthorizationServer,
+    resource: str,
+    *,
+    scope: str = "",
+    reject_query_token: bool = True,
+) -> BearerGuard:
     """A Litestar guard for routes served at ``resource``.
 
     Rejects with 401 and ``WWW-Authenticate: Bearer resource_metadata=...`` (RFC 9728) when the
     token is missing, wrong, expired or for another resource. Rejects with 403 when ``scope`` is
-    given and the token lacks it. On success the ``VerifiedToken`` is available through
+    given and the token lacks it. Rejects with 400 ``invalid_request`` when there is no
+    ``Authorization`` header and the token is in the ``access_token`` query parameter, which
+    OAuth 2.1 does not allow (#10). Pass ``reject_query_token=False`` on a route that uses an
+    ``access_token`` query parameter for something else: MCP clients start OAuth discovery only
+    on a 401. On success the ``VerifiedToken`` is available through
     ``verified_token(connection)``.
     """
     metadata_url = protected_resource_metadata_url(resource)
@@ -421,6 +431,16 @@ def bearer_guard(server: AuthorizationServer, resource: str, *, scope: str = "")
         scheme, _, value = header.partition(" ")
         challenge = f'Bearer resource_metadata="{metadata_url}"'
         if scheme.lower() != "bearer" or not value.strip():
+            if reject_query_token and not header and connection.query_params.get("access_token"):
+                detail = "send the access token in the Authorization header, not the query string"
+                raise NotAuthorizedException(
+                    detail=detail,
+                    status_code=400,
+                    headers={
+                        "WWW-Authenticate": f'{challenge}, error="invalid_request", '
+                        f'error_description="{detail}"'
+                    },
+                )
             raise NotAuthorizedException(
                 detail="bearer token required", headers={"WWW-Authenticate": challenge}
             )
