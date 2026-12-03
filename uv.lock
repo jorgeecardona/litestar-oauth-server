@@ -413,10 +413,14 @@ wheels = [
 name = "litestar-oauth-server"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "litestar" },
 ]
 
 [package.optional-dependencies]
+cimd = [
+    { name = "httpx" },
+]
 docs = [
     { name = "mkdocs" },
     { name = "mkdocs-llmstxt" },
@@ -441,6 +445,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=3" },
+    { name = "httpx", marker = "extra == 'cimd'", specifier = ">=0.27" },
     { name = "litestar", specifier = ">=2.23" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6" },
     { name = "mkdocs-llmstxt", marker = "extra == 'docs'", specifier = ">=0.5" },
@@ -448,7 +454,7 @@ requires-dist = [
     { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=0.27" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'sqlalchemy'", specifier = ">=2.0" },
 ]
-provides-extras = ["docs", "sqlalchemy"]
+provides-extras = ["cimd", "docs", "sqlalchemy"]
 
 [package.metadata.requires-dev]
 dev = [

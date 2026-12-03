@@ -19,6 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "litestar>=2.23",
+    "anyio>=3",  # cimd.py uses it directly; Litestar needs the same
 ]
 
 [project.optional-dependencies]
@@ -31,6 +32,10 @@ docs = [
 ]
 sqlalchemy = [
     "sqlalchemy[asyncio]>=2.0",
+]
+# The default fetcher of Client ID Metadata Documents (cimd_fetch.py). The base install has no httpx.
+cimd = [
+    "httpx>=0.27",
 ]
 
 [project.urls]

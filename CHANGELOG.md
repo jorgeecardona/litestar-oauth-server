@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.16]
+
+### Added
+
+- Client ID Metadata Documents, off by default (#8). With `OAuthConfig(cimd_enabled=True)` a
+  `client_id` that is an https URL is fetched, checked and used as a public client. The server
+  metadata then has `client_id_metadata_document_supported: true`. See `docs/cimd.md` for the
+  threats and the limits before you turn it on.
+- The extra `cimd` installs httpx for the default fetcher. The fetch refuses private addresses
+  and redirects, connects to the address it checked, reads at most 5 kilobytes and takes at most
+  5 seconds. Pass `AuthorizationServer(metadata_fetcher=...)` to use your own.
+- `OAuthConfig` has `cimd_min_ttl`, `cimd_max_ttl`, `cimd_failure_ttl`, `cimd_cache_size` and
+  `cimd_allowed_hosts`.
+- `OAuthClient` has `metadata_document`, `client_uri`, `logo_uri`, `policy_uri` and `tos_uri`
+  for the consent page. They are set only for a client from a metadata document.
+- With CIMD on, the redirect URL of `approve` and `deny` has `iss` (RFC 9207), and the metadata
+  has `authorization_response_iss_parameter_supported: true`.
+
+### Changed
+
+- The server metadata has two new members, `client_id_metadata_document_supported` and
+  `authorization_response_iss_parameter_supported`. Both are `false` unless CIMD is on.
+- `anyio` is a declared dependency. Litestar already installs it.
+- `TokenRequest` has `client_authentication`. The token endpoint sets it when the request has a
+  `client_secret`, a `client_assertion` or an `Authorization` header. Only a client from a
+  metadata document is refused for it.
+
 ## [0.0.15]
 
 ### Changed

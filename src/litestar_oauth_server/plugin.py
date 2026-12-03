@@ -9,6 +9,9 @@
 - ``POST /oauth/revoke``  (RFC 7009)
 - ``POST /oauth/device_authorization``  (RFC 8628), only when the device grant is on
 
+With ``OAuthConfig.cimd_enabled`` the server metadata has
+``client_id_metadata_document_supported: true`` (#8). No route is added for it.
+
 The consent page and its approve endpoint stay in the host app, because the host owns the login.
 """
 
@@ -69,6 +72,8 @@ class AuthorizationServerMetadata:
     scopes_supported: tuple[str, ...]
     registration_endpoint: str | None = None
     device_authorization_endpoint: str | None = None
+    client_id_metadata_document_supported: bool = False
+    authorization_response_iss_parameter_supported: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +276,9 @@ def _metadata_handler(server: AuthorizationServer, middleware: list[Any]) -> HTT
             code_challenge_methods_supported=("S256",),
             token_endpoint_auth_methods_supported=("none",),
             scopes_supported=config.scopes_supported,
+            client_id_metadata_document_supported=server.cimd_enabled,
+            # RFC 9207: the CIMD draft (section 7) demands ``iss`` in the authorization response.
+            authorization_response_iss_parameter_supported=server.cimd_enabled,
         )
 
     return authorization_server_metadata
@@ -363,6 +371,11 @@ def build_route_handlers(
             resource=_first(form, "resource"),
             refresh_token=_first(form, "refresh_token"),
             device_code=_first(form, "device_code"),
+            client_authentication=bool(
+                _first(form, "client_secret")
+                or _first(form, "client_assertion")
+                or request.headers.get("authorization")
+            ),
         )
         try:
             issued = await server.exchange(token_request)

@@ -1,13 +1,13 @@
 ---
 title: "Support Client ID Metadata Documents (CIMD) as a client registration method"
-status: open
+status: closed
 scope: M
 owner: null
 filed: 2026-11-20
 area: registration
 verify: test
 blocked_by: null
-fixed_in: null
+fixed_in: 0.0.16
 ---
 
 ## MEASURED
@@ -32,3 +32,19 @@ must be refused (SSRF), and a redirect to another host, which must be refused.
 ## Not done on purpose
 
 The fetch is not in 0.0.1 because an unsafe fetch is worse than no fetch.
+
+## Result (2026-12-03)
+
+`OAuthConfig(cimd_enabled=True)` turns it on; it is off by default. Rules from
+draft-ietf-oauth-client-id-metadata-document-03 and the MCP spec of 2025-11-25. Code:
+`src/litestar_oauth_server/cimd.py` (URL rules, document checks, cache) and `cimd_fetch.py`
+(the httpx fetcher with the SSRF controls, extra `cimd`). Page: `docs/cimd.md`.
+
+Tests the issue names:
+`tests/test_cimd.py::test_a_client_id_on_a_private_address_is_refused` and
+`tests/test_cimd.py::test_a_redirect_to_another_host_is_refused`. The other controls are in
+`tests/test_cimd_fetch.py`. No test opens a socket.
+
+Not done: `private_key_jwt`, the logo download the draft asks for (section 10.9), and revoking
+refresh tokens when a document becomes invalid (section 6.1, SHOULD). `docs/cimd.md` lists them
+under Limits.

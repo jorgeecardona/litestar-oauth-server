@@ -156,6 +156,12 @@ class OAuthClient:
     ``grant_types`` is what the client may use. The device grant is only for a client that has
     ``GRANT_DEVICE_CODE`` here: a client that did not ask for it cannot be started by someone else
     who knows its ``client_id``.
+
+    ``metadata_document`` is true for a client resolved from a Client ID Metadata Document (#8):
+    its ``client_id`` is the https URL of the document, and it is not in the client store.
+    ``client_uri``, ``logo_uri``, ``policy_uri`` and ``tos_uri`` come from that document. They
+    are https URLs written by the client and checked for form only. A consent page must escape
+    them, and should show the host of ``client_id`` next to ``client_name``.
     """
 
     client_id: str
@@ -163,13 +169,19 @@ class OAuthClient:
     redirect_uris: tuple[str, ...]
     created_at: datetime
     grant_types: tuple[str, ...] = DEFAULT_GRANT_TYPES
+    client_uri: str = ""
+    logo_uri: str = ""
+    policy_uri: str = ""
+    tos_uri: str = ""
+    metadata_document: bool = False
 
     @classmethod
     def of(cls, other: ClientLike) -> Self:
         """Copy any ``ClientLike`` into this package's own record.
 
         A host's row may have no ``grant_types`` (a store written before the device grant): it gets
-        ``DEFAULT_GRANT_TYPES``, so the device grant stays off for it.
+        ``DEFAULT_GRANT_TYPES``, so the device grant stays off for it. The fields of a metadata
+        document are not copied: a store never holds such a client.
         """
         grant_types = getattr(other, "grant_types", None)
         return cls(
@@ -380,6 +392,10 @@ class TokenRequest:
     resource: str = ""
     refresh_token: str = ""
     device_code: str = ""
+    client_authentication: bool = False
+    """Whether the request carried client authentication: a secret, an assertion or an
+    ``Authorization`` header. A client from a metadata document is public and is refused with
+    ``invalid_client`` when this is true (#8)."""
 
 
 @dataclass(frozen=True, slots=True)

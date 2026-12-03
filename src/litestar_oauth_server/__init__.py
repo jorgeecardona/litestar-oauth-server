@@ -9,6 +9,7 @@ framework. The Litestar names (``LitestarOAuth``, ``bearer_guard``, ``verified_t
 from importlib import import_module
 from typing import TYPE_CHECKING
 
+from litestar_oauth_server.cimd import FetchedMetadata, MetadataFetcher, MetadataFetchError
 from litestar_oauth_server.models import (
     DEFAULT_GRANT_TYPES,
     GRANT_AUTHORIZATION_CODE,
@@ -72,7 +73,7 @@ def __getattr__(name: str) -> object:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "0.0.15"  # the single source of truth; pyproject reads it via [tool.hatch.version]
+__version__ = "0.0.16"  # the single source of truth; pyproject reads it via [tool.hatch.version]
 
 __all__ = [
     "DEFAULT_GRANT_TYPES",
@@ -96,8 +97,11 @@ __all__ = [
     "DeviceRequest",
     "DeviceStatus",
     "DeviceStore",
+    "FetchedMetadata",
     "GrantSummary",
     "LitestarOAuth",
+    "MetadataFetchError",
+    "MetadataFetcher",
     "OAuthClient",
     "OAuthConfig",
     "OAuthError",

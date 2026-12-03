@@ -18,6 +18,9 @@ Rules that carry weight:
   when the replay runs while the first use is still issuing its tokens (#11).
 - Every token is bound to one ``resource`` (RFC 8707) and is rejected at any other.
 - Only SHA-256 hashes of codes and tokens are stored.
+- With ``OAuthConfig.cimd_enabled``, a ``client_id`` that is an https URL and is not in the client
+  store is resolved from its Client ID Metadata Document (#8, see ``cimd.py``). It is never
+  written to the client store.
 """
 
 from __future__ import annotations
@@ -32,6 +35,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, NoReturn
 from urllib.parse import urlencode, urlsplit
 
+from litestar_oauth_server.cimd import (
+    CachePolicy,
+    ClientMetadataResolver,
+    DocumentRules,
+    MetadataFetcher,
+    OwnIdentifiers,
+)
 from litestar_oauth_server.models import (
     DEFAULT_GRANT_TYPES,
     GRANT_AUTHORIZATION_CODE,
@@ -151,6 +161,13 @@ class OAuthConfig:
     long a device code and its user code live, ``device_interval`` the polling interval the client
     must keep, and ``device_authorization_rate_limit`` caps ``POST /oauth/device_authorization``
     per client address like ``register_rate_limit``.
+
+    Client ID Metadata Documents (#8) are off by default. With ``cimd_enabled`` the server makes
+    an outbound https request for a ``client_id`` that is an https URL, so read ``docs/cimd.md``
+    first. A fetched document is used for the time its ``Cache-Control: max-age`` says, kept
+    between ``cimd_min_ttl`` and ``cimd_max_ttl``. A failed fetch is not repeated for
+    ``cimd_failure_ttl``. The cache holds ``cimd_cache_size`` URLs, in memory, per process.
+    ``cimd_allowed_hosts``, when not empty, is the only list of hosts a document may come from.
     """
 
     issuer: str
@@ -174,6 +191,12 @@ class OAuthConfig:
     device_authorization_rate_limit: (
         tuple[Literal["second", "minute", "hour", "day"], int] | None
     ) = ("hour", 60)
+    cimd_enabled: bool = False
+    cimd_min_ttl: timedelta = timedelta(minutes=5)
+    cimd_max_ttl: timedelta = timedelta(hours=24)
+    cimd_failure_ttl: timedelta = timedelta(seconds=60)
+    cimd_cache_size: int = 1024
+    cimd_allowed_hosts: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.resources:
@@ -187,6 +210,16 @@ class OAuthConfig:
             raise ValueError("OAuthConfig.device_authorization_rate_limit count must be at least 1")
         if self.device_interval < timedelta(seconds=1):
             raise ValueError("OAuthConfig.device_interval must be at least one second")
+        self.cimd_cache_policy()
+
+    def cimd_cache_policy(self) -> CachePolicy:
+        """The ``cimd_*`` cache values as one record. Raises ``ValueError`` for a bad value."""
+        return CachePolicy(
+            min_ttl=self.cimd_min_ttl,
+            max_ttl=self.cimd_max_ttl,
+            failure_ttl=self.cimd_failure_ttl,
+            max_entries=self.cimd_cache_size,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,9 +236,19 @@ class _Grant:
 
 @dataclass(frozen=True, slots=True)
 class AuthorizationServer:
+    """The rules of the server. ``metadata_fetcher`` is only read when ``cimd_enabled`` is true.
+
+    It is the function that gets a client metadata document (#8). ``None`` means the default,
+    ``cimd_fetch.HttpxMetadataFetcher``, which needs the ``cimd`` extra.
+    """
+
     config: OAuthConfig
     stores: Stores
     now: Callable[[], datetime] = field(default=_utcnow)
+    metadata_fetcher: MetadataFetcher | None = None
+    _cimd: ClientMetadataResolver | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         if self.config.device_verification_uri and self.stores.devices is None:
@@ -213,6 +256,33 @@ class AuthorizationServer:
                 "OAuthConfig.device_verification_uri is set but stores.devices is None; "
                 "the device grant needs a DeviceStore"
             )
+        if self.config.cimd_enabled:
+            object.__setattr__(self, "_cimd", self._build_cimd())
+
+    def _build_cimd(self) -> ClientMetadataResolver:
+        config = self.config
+        grants = {GRANT_AUTHORIZATION_CODE, GRANT_REFRESH_TOKEN}
+        if self.device_enabled:
+            grants.add(GRANT_DEVICE_CODE)
+        own_urls = (config.issuer, config.authorization_endpoint, *config.resources)
+        return ClientMetadataResolver(
+            fetcher=self.metadata_fetcher or _default_metadata_fetcher(),
+            now=self.now,
+            rules=DocumentRules(
+                supported_grants=frozenset(grants), redirect_uri_allowed=redirect_uri_allowed
+            ),
+            own=OwnIdentifiers(
+                urls=frozenset({*own_urls, *(normalize_resource(u) for u in own_urls)}),
+                hosts=frozenset((urlsplit(u).hostname or "").lower() for u in own_urls) - {""},
+                allowed_hosts=frozenset(h.lower() for h in config.cimd_allowed_hosts),
+            ),
+            policy=config.cimd_cache_policy(),
+        )
+
+    @property
+    def cimd_enabled(self) -> bool:
+        """Whether a https URL ``client_id`` is resolved from its metadata document (#8)."""
+        return self._cimd is not None
 
     @property
     def device_enabled(self) -> bool:
@@ -353,17 +423,55 @@ class AuthorizationServer:
     # -- authorization (called by the host app's consent endpoint) ----------------------------
 
     async def describe_client(self, client_id: str) -> OAuthClient:
-        client = await self.stores.clients.get(client_id)
+        client = await self._find_client(client_id)
         if client is None:
             raise OAuthError("invalid_client", "unknown client_id", 404)
-        return OAuthClient.of(client)
+        return client
+
+    async def _find_client(self, client_id: str) -> OAuthClient | None:
+        """The client with this id, or ``None``. Every lookup of a request goes through here.
+
+        The client store answers first, so a host can pre-register a URL ``client_id`` with
+        ``add_client`` and no fetch runs for it. Otherwise, when ``cimd_enabled``, an id that
+        starts with ``https://`` is resolved from its metadata document (#8). That raises
+        ``OAuthError`` for a refused URL, fetch or document.
+        """
+        stored = await self.stores.clients.get(client_id)
+        if stored is not None:
+            return OAuthClient.of(stored)
+        if self._cimd is None or not client_id.startswith("https://"):
+            return None
+        return await self._cimd.resolve(client_id)
 
     async def _registered_client(self, client_id: str) -> OAuthClient:
         """The client of a request. Raises ``invalid_client`` when it is not registered (#13)."""
-        client = await self.stores.clients.get(client_id)
+        client = await self._find_client(client_id)
         if client is None:
             raise OAuthError("invalid_client", "unknown client_id; the client must register first")
-        return OAuthClient.of(client)
+        return client
+
+    async def _token_client(self, request: TokenRequest) -> OAuthClient:
+        """The client of a token request.
+
+        A client from a metadata document is public: when it sends client authentication, the
+        draft (section 5) demands ``invalid_client``.
+        """
+        client = await self._registered_client(request.client_id)
+        if client.metadata_document and request.client_authentication:
+            raise OAuthError("invalid_client", "this client is public; send no authentication")
+        return client
+
+    def _redirect_to_client(self, redirect_uri: str, query: dict[str, str], state: str) -> str:
+        """The authorization response URL.
+
+        With CIMD on it has ``iss`` (RFC 9207), which the draft (section 7) demands.
+        """
+        if state:
+            query["state"] = state
+        if self._cimd is not None:
+            query["iss"] = self.config.issuer
+        separator = "&" if urlsplit(redirect_uri).query else "?"
+        return f"{redirect_uri}{separator}{urlencode(query)}"
 
     async def validate_request(self, request: AuthorizationRequest) -> OAuthClient:
         """Check an authorization request and return its client.
@@ -384,11 +492,9 @@ class AuthorizationServer:
     async def deny(self, request: AuthorizationRequest) -> str:
         """The redirect URL that tells the client the user said no (RFC 6749 section 4.1.2.1)."""
         await self.validate_request(request)
-        query = {"error": "access_denied"}
-        if request.state:
-            query["state"] = request.state
-        separator = "&" if urlsplit(request.redirect_uri).query else "?"
-        return f"{request.redirect_uri}{separator}{urlencode(query)}"
+        return self._redirect_to_client(
+            request.redirect_uri, {"error": "access_denied"}, request.state
+        )
 
     async def approve(self, request: AuthorizationRequest, approval: Approval) -> str:
         """Mint a single-use code for an approved request and return the redirect URL.
@@ -413,11 +519,7 @@ class AuthorizationServer:
                 expires_at=self.now() + self.config.code_ttl,
             )
         )
-        query = {"code": plaintext}
-        if request.state:
-            query["state"] = request.state
-        separator = "&" if urlsplit(request.redirect_uri).query else "?"
-        return f"{request.redirect_uri}{separator}{urlencode(query)}"
+        return self._redirect_to_client(request.redirect_uri, {"code": plaintext}, request.state)
 
     # -- token endpoint -----------------------------------------------------------------------
 
@@ -433,7 +535,7 @@ class AuthorizationServer:
     async def _exchange_code(self, request: TokenRequest) -> TokenResponse:
         if not request.code or not request.code_verifier or not request.client_id:
             raise OAuthError("invalid_request", "code, code_verifier and client_id are required")
-        await self._registered_client(request.client_id)
+        await self._token_client(request)
         # Claim first, validate after: a code that fails any check below stays burned.
         record = await self.stores.codes.consume(hash_secret(request.code))
         if record is None or record.expires_at < self.now():
@@ -460,7 +562,7 @@ class AuthorizationServer:
         if not request.refresh_token or not request.client_id:
             raise OAuthError("invalid_request", "refresh_token and client_id are required")
         # Before the claim: if the client store fails here, the token is still unused.
-        await self._registered_client(request.client_id)
+        await self._token_client(request)
         now = self.now()
         token_hash = hash_secret(request.refresh_token)
         record = await self.stores.tokens.consume_refresh(token_hash, now)
@@ -565,10 +667,10 @@ class AuthorizationServer:
             or record.expires_at <= self.now()
         ):
             raise OAuthError("invalid_request", "unknown, expired or already decided code", 404)
-        client = await self.stores.clients.get(record.client_id)
+        client = await self._find_client(record.client_id)
         if client is None:
             raise OAuthError("invalid_request", "unknown, expired or already decided code", 404)
-        return DeviceRecord.of(record), OAuthClient.of(client)
+        return DeviceRecord.of(record), client
 
     async def describe_device(self, user_code: str) -> DeviceRequest:
         """What the host's page shows after the user types a code: the client and what it asks.
@@ -633,7 +735,7 @@ class AuthorizationServer:
         devices = self._devices()
         if not request.device_code or not request.client_id:
             raise OAuthError("invalid_request", "device_code and client_id are required")
-        await self._registered_client(request.client_id)
+        await self._token_client(request)
         now = self.now()
         device_hash = hash_secret(request.device_code)
         found = await devices.get(device_hash)
@@ -737,13 +839,23 @@ class AuthorizationServer:
         await self.stores.tokens.revoke_family(family_id, self.now())
         await self.stores.tokens.revoke_family(family_id, self.now())
 
+    async def _known_client(self, client_id: str) -> OAuthClient | None:
+        """The client for a list page: the store, else a cached metadata document. Never fetches.
+
+        A page that lists grants must not start one outbound request for each row.
+        """
+        stored = await self.stores.clients.get(client_id)
+        if stored is not None:
+            return OAuthClient.of(stored)
+        return self._cimd.peek(client_id) if self._cimd is not None else None
+
     async def list_grants(self, subject: str) -> tuple[GrantSummary, ...]:
         now = self.now()
         out: list[GrantSummary] = []
         for record in await self.stores.tokens.list_for_subject(subject):
             if record.expires_at < now:
                 continue
-            client = await self.stores.clients.get(record.client_id)
+            client = await self._known_client(record.client_id)
             out.append(
                 GrantSummary(
                     family_id=record.family_id,
@@ -756,3 +868,15 @@ class AuthorizationServer:
                 )
             )
         return tuple(out)
+
+
+def _default_metadata_fetcher() -> MetadataFetcher:
+    """The httpx fetcher. Raises ``ImportError`` with the fix when httpx is not installed."""
+    try:
+        from litestar_oauth_server.cimd_fetch import HttpxMetadataFetcher
+    except ImportError as exc:
+        raise ImportError(
+            "OAuthConfig.cimd_enabled needs httpx for the default fetcher: "
+            'pip install "litestar-oauth-server[cimd]", or pass metadata_fetcher=...'
+        ) from exc
+    return HttpxMetadataFetcher()

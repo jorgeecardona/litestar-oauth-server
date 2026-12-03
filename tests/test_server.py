@@ -25,16 +25,15 @@ def code_from(redirect: str) -> str:
 
 
 def code_request(client_id: str, code: str, **over: str) -> TokenRequest:
-    fields = {
-        "grant_type": "authorization_code",
-        "code": code,
-        "redirect_uri": REDIRECT,
-        "client_id": client_id,
-        "code_verifier": VERIFIER,
-        "resource": RESOURCE,
-    }
-    fields.update(over)
-    return TokenRequest(**fields)
+    request = TokenRequest(
+        grant_type="authorization_code",
+        code=code,
+        redirect_uri=REDIRECT,
+        client_id=client_id,
+        code_verifier=VERIFIER,
+        resource=RESOURCE,
+    )
+    return replace(request, **over)
 
 
 async def issue(

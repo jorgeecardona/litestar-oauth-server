@@ -76,10 +76,12 @@ plugins:
       sections:
         Usage documentation:
           - index.md
+          - cimd.md
         API reference:
           - api.md
 
 nav:
   - Home: index.md
+  - Client ID Metadata Documents: cimd.md
   - API reference: api.md
   - Changelog: changelog.md

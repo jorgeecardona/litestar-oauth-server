@@ -146,6 +146,17 @@ Expired rows are never read again. Delete them from a periodic job, before
 await stores.delete_expired(datetime.now(UTC))
 ```
 
+## Clients without registration (Client ID Metadata Documents)
+
+A client can send an https URL as its `client_id`. The server fetches the JSON document at that
+URL and uses it as a public client. It is off by default, because the server then makes outbound
+requests to URLs that strangers choose. Steps:
+
+1. Install the extra: `pip install "litestar-oauth-server[cimd]"`.
+2. Set `OAuthConfig(cimd_enabled=True)`.
+3. Read [the CIMD page](https://cardona-oss.gitlab.io/litestar-oauth-server/cimd/): what the
+   consent page must show, the threats, and what is not defended.
+
 ## Test your own stores
 
 `litestar_oauth_server.testing.CASES` is a contract suite for any store: a code is consumed once,
@@ -189,6 +200,8 @@ app. It is the server side an MCP connector needs, and it works the same for any
   opts in by implementing `ClientAdmin`. A deleted client cannot refresh or exchange a code. Its
   access tokens stay valid until they expire or are revoked.
 - Device authorization grant (RFC 8628) for CLI and headless login, opt-in for each client.
+- Client ID Metadata Documents, opt-in: a `client_id` that is an https URL. The fetch refuses
+  private addresses and redirects, and has a time and a size limit.
 - Stores on Postgres with SQLAlchemy (extra `sqlalchemy`), and a contract test suite for your own.
 - A bearer guard that answers 401 with `WWW-Authenticate: Bearer resource_metadata=...`.
 - Importing the package does not import Litestar: the models, the stores and `AuthorizationServer`
@@ -205,8 +218,8 @@ app. It is the server side an MCP connector needs, and it works the same for any
 - Tokens are random strings, not JWTs. A resource checks one with `server.verify`, so it needs
   the same stores. There is no introspection endpoint.
 - No OpenID Connect: no ID token and no `userinfo` endpoint.
-- Client ID Metadata Documents are not supported. A client registers (RFC 7591) or is
-  pre-registered.
+- Client ID Metadata Documents are off by default and follow a draft (version 03). See the
+  limits on [the CIMD page](https://cardona-oss.gitlab.io/litestar-oauth-server/cimd/).
 - The SQL stores run on Postgres only, and the package ships no migrations.
 - No login page and no consent page. Your app provides both.
 - Not yet tested against Claude, ChatGPT or Cursor as clients.
