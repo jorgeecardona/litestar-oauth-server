@@ -81,7 +81,8 @@ ci:
 # The tests on each Python that litestar-oauth-server supports: no lint, no docs.
 # UV_PYTHON selects the interpreter for `uv run`. only-managed makes it uv's own build.
 test-python:
-  image: ghcr.io/astral-sh/uv:bookworm-slim
+  # Not bookworm-slim: that tag is uv 0.9.30, which only knows Python 3.15.0a5.
+  image: ghcr.io/astral-sh/uv:debian-slim
   needs: []
   interruptible: true
   parallel:
