@@ -78,6 +78,26 @@ ci:
       - site
     expire_in: 1 day
 
+# The tests on each Python that litestar-oauth-server supports: no lint, no docs.
+# UV_PYTHON selects the interpreter for `uv run`. only-managed makes it uv's own build.
+test-python:
+  image: ghcr.io/astral-sh/uv:bookworm-slim
+  needs: []
+  interruptible: true
+  parallel:
+    matrix:
+      - UV_PYTHON: ["3.12", "3.13", "3.14", "3.15"]
+  # The SQLAlchemy store tests need a real Postgres, same as in `ci`.
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    UV_PYTHON_PREFERENCE: only-managed
+    POSTGRES_PASSWORD: postgres
+    OAUTH_TEST_POSTGRES_URL: postgresql+psycopg://postgres:postgres@postgres:5432/postgres
+  script:
+    - uv run --frozen pytest -q
+
 # Publish the docs to GitLab Pages -- ad-free, replacing Read the Docs. A job named `pages`
 # whose artifact is public/ is what GitLab serves. It publishes the site the `ci` job already
 # built (strict, in the gated environment) rather than building its own: one build per pipeline,
