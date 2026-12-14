@@ -48,8 +48,8 @@ def test_litestar_names_still_resolve_from_the_package() -> None:
     import litestar_oauth_server as pkg
 
     assert callable(pkg.bearer_guard)
-    assert pkg.LitestarOAuth.__name__ == "LitestarOAuth"
-    assert "LitestarOAuth" in pkg.__all__
+    assert pkg.LitestarOAuth is pkg.OAuthPlugin
+    assert "LitestarOAuth" in pkg.__all__ and "OAuthPlugin" in pkg.__all__
 
 
 def test_an_unknown_name_is_an_attribute_error() -> None:

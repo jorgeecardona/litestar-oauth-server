@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `OAuthPlugin` is the new name of the Litestar plugin, to match the other Litestar addons. It
+  now subclasses `InitPlugin`. `LitestarOAuth` stays as an alias, so nothing breaks.
 - Python 3.14 and 3.15 are tested and supported.
 
 ## [0.0.16]

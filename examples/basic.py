@@ -16,8 +16,8 @@ from litestar_oauth_server import (
     Approval,
     AuthorizationRequest,
     AuthorizationServer,
-    LitestarOAuth,
     OAuthConfig,
+    OAuthPlugin,
     bearer_guard,
     in_memory_stores,
     verified_token,
@@ -60,4 +60,4 @@ def notes(request: Request[Any, Any, Any]) -> dict[str, str]:
     return {"subject": token.subject, "company": token.binding}
 
 
-app = Litestar([consent, notes], plugins=[LitestarOAuth(server)])
+app = Litestar([consent, notes], plugins=[OAuthPlugin(server)])

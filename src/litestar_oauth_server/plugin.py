@@ -1,6 +1,6 @@
 """The Litestar side: endpoints, metadata documents and the bearer guard.
 
-``LitestarOAuth(server)`` adds, with snake_case JSON as the RFCs define it:
+``OAuthPlugin(server)`` adds, with snake_case JSON as the RFCs define it:
 
 - ``GET  /.well-known/oauth-authorization-server``  (RFC 8414)
 - ``GET  /.well-known/oauth-protected-resource[/path]``  (RFC 9728), one per configured resource
@@ -28,7 +28,7 @@ from litestar import Request, Response, get, post, route
 from litestar.datastructures import Headers, MutableScopeHeaders
 from litestar.exceptions import NotAuthorizedException
 from litestar.middleware.rate_limit import RateLimitConfig
-from litestar.plugins import InitPluginProtocol
+from litestar.plugins import InitPlugin
 
 from litestar_oauth_server.models import (
     GRANT_AUTHORIZATION_CODE,
@@ -312,10 +312,10 @@ def _device_handler(server: AuthorizationServer, middleware: list[Any]) -> HTTPR
 def build_route_handlers(
     server: AuthorizationServer, *, cors: bool = True
 ) -> list[HTTPRouteHandler]:
-    """The OAuth route handlers for ``server``. ``LitestarOAuth`` registers them.
+    """The OAuth route handlers for ``server``. ``OAuthPlugin`` registers them.
 
     With ``cors`` true and ``config.cors_origins`` set, each route also answers CORS, and each path
-    gets a preflight handler. ``LitestarOAuth`` passes false when the app has its own
+    gets a preflight handler. ``OAuthPlugin`` passes false when the app has its own
     ``cors_config``.
     """
     config = server.config
@@ -401,7 +401,7 @@ def build_route_handlers(
 
 
 @dataclass(eq=False, slots=True)
-class LitestarOAuth(InitPluginProtocol):
+class OAuthPlugin(InitPlugin):
     """Add the OAuth endpoints to a Litestar app. Hashable by identity, as Litestar requires."""
 
     server: AuthorizationServer
@@ -415,6 +415,10 @@ class LitestarOAuth(InitPluginProtocol):
             )
         app_config.route_handlers.extend(build_route_handlers(self.server, cors=not own_cors))
         return app_config
+
+
+LitestarOAuth = OAuthPlugin
+"""The old name of ``OAuthPlugin``, kept so existing imports keep working."""
 
 
 def bearer_guard(

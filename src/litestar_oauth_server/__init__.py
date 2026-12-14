@@ -2,8 +2,8 @@
 
 Importing the package does not import Litestar. The models, the stores and ``AuthorizationServer``
 are plain Python, so a package that only holds the database layer can use them without the web
-framework. The Litestar names (``LitestarOAuth``, ``bearer_guard``, ``verified_token``,
-``protected_resource_metadata_url``) load on first use (#3).
+framework. The Litestar names (``OAuthPlugin``, ``LitestarOAuth``, ``bearer_guard``,
+``verified_token``, ``protected_resource_metadata_url``) load on first use (#3).
 """
 
 from importlib import import_module
@@ -56,6 +56,7 @@ from litestar_oauth_server.stores import (
 if TYPE_CHECKING:
     from litestar_oauth_server.plugin import (
         LitestarOAuth,
+        OAuthPlugin,
         bearer_guard,
         protected_resource_metadata_url,
         verified_token,
@@ -63,7 +64,13 @@ if TYPE_CHECKING:
 
 # Names that live in ``plugin``, the only module that imports Litestar (PEP 562).
 _LAZY = frozenset(
-    {"LitestarOAuth", "bearer_guard", "protected_resource_metadata_url", "verified_token"}
+    {
+        "LitestarOAuth",
+        "OAuthPlugin",
+        "bearer_guard",
+        "protected_resource_metadata_url",
+        "verified_token",
+    }
 )
 
 
@@ -73,7 +80,7 @@ def __getattr__(name: str) -> object:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "0.0.16"  # the single source of truth; pyproject reads it via [tool.hatch.version]
+__version__ = "0.0.17"  # the single source of truth; pyproject reads it via [tool.hatch.version]
 
 __all__ = [
     "DEFAULT_GRANT_TYPES",
@@ -105,6 +112,7 @@ __all__ = [
     "OAuthClient",
     "OAuthConfig",
     "OAuthError",
+    "OAuthPlugin",
     "Stores",
     "TokenKind",
     "TokenLike",

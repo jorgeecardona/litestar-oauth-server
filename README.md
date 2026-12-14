@@ -45,7 +45,7 @@ pip install "litestar-oauth-server[sqlalchemy]" "psycopg[binary]"
 ```python
 from litestar import Litestar, Request, get
 from litestar_oauth_server import (
-    AuthorizationServer, LitestarOAuth, OAuthConfig, bearer_guard, in_memory_stores, verified_token,
+    AuthorizationServer, OAuthPlugin, OAuthConfig, bearer_guard, in_memory_stores, verified_token,
 )
 
 RESOURCE = "https://api.example.com/mcp"
@@ -65,7 +65,7 @@ async def things(request: Request) -> str:
     token = verified_token(request)  # subject, binding, scopes
     return f"hello {token.subject}, pinned to {token.binding}"
 
-app = Litestar([things], plugins=[LitestarOAuth(server)])
+app = Litestar([things], plugins=[OAuthPlugin(server)])
 ```
 
 Your consent page signs the user in with your own login, then calls
