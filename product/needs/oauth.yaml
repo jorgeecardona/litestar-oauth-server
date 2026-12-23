@@ -6,7 +6,6 @@ needs:
     text: >
       When the developer adds LitestarOAuth to a Litestar app, they can run a full authorization
       code flow with PKCE and receive a bound access token.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-21, locator: "README.md#quickstart"}
     proofs:
@@ -16,7 +15,6 @@ needs:
     text: >
       When the developer configures the server, they can register clients dynamically and have
       plain-HTTP redirects rejected.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-21, locator: "README.md#key-features"}
     proofs:
@@ -28,7 +26,6 @@ needs:
     text: >
       When a client tries to use a PKCE method other than S256, the authorization server rejects
       the request.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-21, locator: "README.md#key-features"}
     proofs:
@@ -39,7 +36,6 @@ needs:
     text: >
       When the developer uses refresh tokens, they can rely on single-use rotation and have a
       reused refresh token revoke its entire family.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-21, locator: "README.md#key-features"}
     proofs:
@@ -52,7 +48,6 @@ needs:
       When a bearer token is presented to a protected endpoint, the developer can read the
       verified subject, binding, and scopes; a missing or invalid token gets a 401 with
       WWW-Authenticate pointing to the resource metadata.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-21, locator: "README.md#quickstart"}
     proofs:
@@ -64,7 +59,6 @@ needs:
     text: >
       When the developer configures scopes, the bearer guard enforces them so a read-scoped token
       cannot reach a write endpoint.
-    must: true
     sources:
       - {kind: secondary, date: 2026-11-21, locator: "README.md#key-features"}
     proofs:
