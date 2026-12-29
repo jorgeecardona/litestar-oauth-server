@@ -78,6 +78,7 @@ dev = [
     "sqlalchemy[asyncio]>=2.0",
     "psycopg[binary]>=3.2",
     "pytest-servex>=0.4.2",
+    "grice>=0.1.9",
 ]
 
 [tool.pytest.ini_options]

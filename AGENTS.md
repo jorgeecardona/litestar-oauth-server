@@ -21,6 +21,9 @@ Design plan for using it in Jorge's products: `../../MCP-PLAN.md`.
 - `make test` runs the suite.
 - `make check` runs lint + typecheck + test (the same stage CI runs via `moon run :ci`).
 - Everything in `make check` must pass before you commit.
+- `make prose` checks docs, comments and docstrings with `grice`. Rewrite a flagged sentence and
+  keep every fact. Do not swap a word or a dash only to pass, and do not add findings to
+  `grice-baseline.txt`.
 
 ## Style
 
